@@ -1534,7 +1534,11 @@ async function pluginSearch(query) {
   const kind = contentKind();
   if (kind === "none") return [];
   const facets = [[`project_type:${kind}`]];
-  if (kind === "mod") facets.push([`categories:${state.software.id}`]);
+  if (kind === "mod") {
+    facets.push([`categories:${state.software.id}`]);
+    // A dedicated server can't run client-only mods (minimaps, shaders, HUDs) — hide them.
+    facets.push(["environment!=client_only"]);
+  }
   if (state.software.mcVersion) facets.push([`versions:${state.software.mcVersion}`]);
   const q = encodeURIComponent(query || "");
   const data = await wgetJson(`${MODRINTH_API}/search?query=${q}&facets=${encodeURIComponent(JSON.stringify(facets))}&limit=20&index=relevance`);
@@ -1889,7 +1893,12 @@ async function setServerMode(mode) {
 
   await fs.mkdir(PLUGINS_DIR, { recursive: true });
 
-  if (nowBedrock) {
+  if (nowBedrock && !state.software.installed) {
+    // Nothing is installed yet (e.g. the setup wizard picks the mode before the first Start).
+    // Downloading here would run inside a 25 s request, so leave it: startServer() calls
+    // ensureSoftwareInstalled(), which fetches Geyser/Via and writes the Geyser config.
+    log("[Bridge] Bedrock support selected — Geyser + ViaVersion will be downloaded on first start");
+  } else if (nowBedrock) {
     log("[Bridge] Enabling Bedrock support — downloading Geyser + ViaVersion/ViaBackwards...");
     if (!(await exists(GEYSER_JAR_PATH))) await wget(GEYSER_URL, GEYSER_JAR_PATH);
     await ensureViaJars();
